@@ -1,0 +1,89 @@
+"""
+Učenie 3: tool use – model sám rozhodne, kedy zavolať tvoju Python funkciu.
+
+Rozdiel oproti učeniu 2: tam sme nástroj iba použili ako formulár.
+Tu model nástroj naozaj "zavolá", my funkciu spustíme, výsledok mu vrátime
+a on s ním dokončí odpoveď. Na tomto princípe fungujú všetci agenti (P3, P4, P5).
+
+Spustenie:  uv run learn_03_tool_use.py
+"""
+
+import os
+from dotenv import load_dotenv
+import anthropic
+
+load_dotenv()
+MODEL = os.getenv("LLM_MODEL", "claude-haiku-5-5")
+client = anthropic.Anthropic()
+
+
+# --- naše funkcie, ktoré model môže použiť ---
+def check_vat(subtotal: float, vat_amount: float, rate: float = 23) -> str:
+    expected = round(subtotal * rate / 100, 2)
+    ok = abs(expected - vat_amount) < 0.02
+    return f"Očakávaná DPH {expected} €, na faktúre {vat_amount} € -> {'SEDÍ' if ok else 'NESEDÍ'}"
+
+
+def days_until_due(issue_date: str, due_date: str) -> str:
+    from datetime import date
+    d = (date.fromisoformat(due_date) - date.fromisoformat(issue_date)).days
+    return f"Splatnosť je {d} dní."
+
+
+FUNCTIONS = {"check_vat": check_vat, "days_until_due": days_until_due}
+
+TOOLS = [
+    {
+        "name": "check_vat",
+        "description": "Overí, či DPH na faktúre zodpovedá základu dane a sadzbe.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "subtotal": {"type": "number"},
+                "vat_amount": {"type": "number"},
+                "rate": {"type": "number", "description": "sadzba v %, predvolene 23"},
+            },
+            "required": ["subtotal", "vat_amount"],
+        },
+    },
+    {
+        "name": "days_until_due",
+        "description": "Spočíta počet dní medzi vystavením a splatnosťou. Dátumy vo formáte YYYY-MM-DD.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "issue_date": {"type": "string"},
+                "due_date": {"type": "string"},
+            },
+            "required": ["issue_date", "due_date"],
+        },
+    },
+]
+
+messages = [{
+    "role": "user",
+    "content": "Faktúra: vystavená 5. 7. 2026, splatná 19. 7. 2026, základ 510,87 €, DPH 117,50 €. "
+               "Sedí DPH a aká je splatnosť?",
+}]
+
+# Agentická slučka: kým model chce volať nástroje, voláme ich a vraciame výsledky
+while True:
+    response = client.messages.create(model=MODEL, max_tokens=800, tools=TOOLS, messages=messages)
+    messages.append({"role": "assistant", "content": response.content})
+
+    if response.stop_reason != "tool_use":
+        break
+
+    results = []
+    for block in response.content:
+        if block.type == "tool_use":
+            print(f"-> model volá {block.name}({block.input})")
+            output = FUNCTIONS[block.name](**block.input)
+            print(f"   výsledok: {output}")
+            results.append({"type": "tool_result", "tool_use_id": block.id, "content": output})
+    messages.append({"role": "user", "content": results})
+
+print("\nOdpoveď modelu:")
+print("".join(b.text for b in response.content if b.type == "text"))
+
+# ÚLOHA: pridaj tretí nástroj, napr. prepočet sumy na CZK podľa zadaného kurzu.

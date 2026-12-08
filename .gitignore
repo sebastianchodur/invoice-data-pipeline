@@ -11,3 +11,4 @@ wheels/
 .env
 .env
 data/
+.DS_Store

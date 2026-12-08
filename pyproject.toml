@@ -1,7 +1,7 @@
 [project]
 name = "invoice-data-pipeline"
 version = "0.1.0"
-description = "Add your description here"
+description = "Extracting structured data from PDF invoices with an LLM, measured against ground truth"
 readme = "README.md"
 authors = [
     { name = "Sebastian Chodúr", email = "sebastianchodur99@gmail.com" }

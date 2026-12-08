@@ -1,13 +1,14 @@
 """
-Generátor modelových faktúr pre P1 (spracovanie dát).
+Synthetic invoice generator.
 
-Vytvorí PDF faktúry od vymyslených dodávateľov pre modelovú výrobnú firmu
-a k nim súbor ground_truth.json so správnymi hodnotami. Podľa neho neskôr
-zmeriame, ako presne LLM údaje z PDF vytiahol.
+Creates Slovak PDF invoices from fictional suppliers to a fictional
+manufacturing company, in two different layouts, plus ground_truth.json with
+the correct values. The ground truth is used to measure how accurately the
+LLM extracts data from the PDFs. A fixed seed makes the dataset reproducible.
 
-Všetky firmy a údaje sú vymyslené (modelové dáta).
+All companies and data are fictional.
 
-Spustenie:  uv run generate_invoices.py --count 40
+Run:  uv run generate_invoices.py --count 40
 """
 
 import argparse

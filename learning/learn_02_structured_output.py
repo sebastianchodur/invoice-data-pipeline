@@ -1,11 +1,13 @@
 """
-Učenie 2: štruktúrovaný výstup (JSON) pomocou tool use.
+Structured JSON output from an invoice.
 
-Trik: modelu dáme "nástroj" s presnou JSON schémou a prikážeme mu ho použiť
-(tool_choice). Model tak nevráti voľný text, ale dáta presne v našej štruktúre.
-Presne toto zajtra použijeme na vyťahovanie údajov z PDF faktúr.
+Gives Claude a tool with a strict JSON schema (invoice number, supplier,
+dates, currency, line items, totals) and requires the model to use it, so the
+answer is data in a fixed structure instead of free text. A check then
+compares the sum of line items with the tax base. This is the extraction
+approach the main pipeline uses on the PDF invoices.
 
-Spustenie:  uv run learn_02_structured_output.py
+Run:  uv run learning/learn_02_structured_output.py
 """
 
 import json
@@ -26,11 +28,11 @@ Kartónová krabica         450 ks     1,04 €   468,00 €
 Základ dane: 510,87 €   DPH 23 %: 117,50 €   Celkom k úhrade: 628,37 €
 """
 
-# Schéma = "formulár", ktorý musí model vyplniť
+# the schema is the form the model has to fill in
 INVOICE_SCHEMA = {
     "type": "object",
     "properties": {
-        "currency": {"type": "string"},
+        "currency": {"type": "string", "description": "kód meny, napr. EUR"},
         "invoice_number": {"type": "string"},
         "supplier_name": {"type": "string"},
         "supplier_ico": {"type": "string"},
@@ -60,22 +62,20 @@ INVOICE_SCHEMA = {
 response = client.messages.create(
     model=MODEL,
     max_tokens=2000,
-    output_config={"effort": "low"},  # temperature už API neprijíma
+    output_config={"effort": "low"},
     tools=[{
         "name": "save_invoice",
         "description": "Uloží údaje vytiahnuté z faktúry. Čísla vracaj ako čísla (1 370,07 € -> 1370.07).",
         "input_schema": INVOICE_SCHEMA,
     }],
-    tool_choice={"type": "tool", "name": "save_invoice"},  # model MUSÍ použiť tento nástroj
+    tool_choice={"type": "tool", "name": "save_invoice"},  # the model must use this tool
     messages=[{"role": "user", "content": f"Vytiahni údaje z tejto faktúry:\n{INVOICE_TEXT}"}],
 )
 
 data = next(block.input for block in response.content if block.type == "tool_use")
 print(json.dumps(data, ensure_ascii=False, indent=2))
 
-# Kontrola: sedí súčet položiek so základom dane?
+# sanity check: does the sum of line items match the tax base?
 lines_sum = round(sum(l["total"] for l in data["lines"]), 2)
 print("\nSúčet položiek:", lines_sum, "| Základ dane:", data.get("subtotal"),
       "| OK" if lines_sum == data.get("subtotal") else "| NESEDÍ")
-
-# ÚLOHA: pridaj do schémy pole "currency" a spusti znova.

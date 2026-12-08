@@ -1,3 +1,9 @@
+"""
+Environment check: one call to the Claude API and one query to PostgreSQL.
+
+Run:  uv run scripts/test_setup.py   (needs `docker compose up -d`)
+"""
+
 import os
 from dotenv import load_dotenv
 import anthropic, psycopg

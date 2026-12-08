@@ -1,14 +1,18 @@
 """
-Učenie 3: tool use – model sám rozhodne, kedy zavolať tvoju Python funkciu.
+Tool use: Claude decides when to call Python functions.
 
-Rozdiel oproti učeniu 2: tam sme nástroj iba použili ako formulár.
-Tu model nástroj naozaj "zavolá", my funkciu spustíme, výsledok mu vrátime
-a on s ním dokončí odpoveď. Na tomto princípe fungujú všetci agenti (P3, P4, P5).
+The model gets three tools: VAT check (check_vat), number of days until the
+due date (days_until_due) and conversion of the invoice total to CZK at a
+given rate (convert_to_czk). An agent loop runs every tool call the model
+asks for, sends the result back and repeats until the model answers. For the
+sample question the model computed the total (628.37 EUR) on its own and
+passed it to convert_to_czk.
 
-Spustenie:  uv run learn_03_tool_use.py
+Run:  uv run learning/learn_03_tool_use.py
 """
 
 import os
+from datetime import date
 from dotenv import load_dotenv
 import anthropic
 
@@ -17,7 +21,7 @@ MODEL = os.getenv("LLM_MODEL", "claude-haiku-5-5")
 client = anthropic.Anthropic()
 
 
-# --- naše funkcie, ktoré model môže použiť ---
+# --- functions the model can call ---
 def check_vat(subtotal: float, vat_amount: float, rate: float = 23) -> str:
     expected = round(subtotal * rate / 100, 2)
     ok = abs(expected - vat_amount) < 0.02
@@ -25,15 +29,20 @@ def check_vat(subtotal: float, vat_amount: float, rate: float = 23) -> str:
 
 
 def days_until_due(issue_date: str, due_date: str) -> str:
-    from datetime import date
     d = (date.fromisoformat(due_date) - date.fromisoformat(issue_date)).days
     return f"Splatnosť je {d} dní."
+
 
 def convert_to_czk(amount_eur: float, rate: float) -> str:
     czk = round(amount_eur * rate, 2)
     return f"{amount_eur} € pri kurze {rate} CZK/€ = {czk} CZK"
 
-FUNCTIONS = {"check_vat": check_vat, "days_until_due": days_until_due, "convert_to_czk": convert_to_czk}
+
+FUNCTIONS = {
+    "check_vat": check_vat,
+    "days_until_due": days_until_due,
+    "convert_to_czk": convert_to_czk,
+}
 
 TOOLS = [
     {
@@ -60,8 +69,8 @@ TOOLS = [
             },
             "required": ["issue_date", "due_date"],
         },
-    },   
-     {
+    },
+    {
         "name": "convert_to_czk",
         "description": "Prepočíta sumu v eurách na české koruny podľa zadaného kurzu.",
         "input_schema": {
@@ -77,11 +86,11 @@ TOOLS = [
 
 messages = [{
     "role": "user",
-        "content": "Faktúra: vystavená 5. 7. 2026, splatná 19. 7. 2026, základ 510,87 €, DPH 117,50 €. "
+    "content": "Faktúra: vystavená 5. 7. 2026, splatná 19. 7. 2026, základ 510,87 €, DPH 117,50 €. "
                "Sedí DPH, aká je splatnosť a koľko je celková suma v CZK pri kurze 25,2?",
 }]
 
-# Agentická slučka: kým model chce volať nástroje, voláme ich a vraciame výsledky
+# agent loop: while the model asks for tools, run them and send the results back
 while True:
     response = client.messages.create(model=MODEL, max_tokens=800, tools=TOOLS, messages=messages)
     messages.append({"role": "assistant", "content": response.content})
@@ -100,5 +109,3 @@ while True:
 
 print("\nOdpoveď modelu:")
 print("".join(b.text for b in response.content if b.type == "text"))
-
-# ÚLOHA: pridaj tretí nástroj, napr. prepočet sumy na CZK podľa zadaného kurzu.

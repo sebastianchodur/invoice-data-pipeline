@@ -29,8 +29,11 @@ def days_until_due(issue_date: str, due_date: str) -> str:
     d = (date.fromisoformat(due_date) - date.fromisoformat(issue_date)).days
     return f"Splatnosť je {d} dní."
 
+def convert_to_czk(amount_eur: float, rate: float) -> str:
+    czk = round(amount_eur * rate, 2)
+    return f"{amount_eur} € pri kurze {rate} CZK/€ = {czk} CZK"
 
-FUNCTIONS = {"check_vat": check_vat, "days_until_due": days_until_due}
+FUNCTIONS = {"check_vat": check_vat, "days_until_due": days_until_due, "convert_to_czk": convert_to_czk}
 
 TOOLS = [
     {
@@ -57,13 +60,25 @@ TOOLS = [
             },
             "required": ["issue_date", "due_date"],
         },
+    },   
+     {
+        "name": "convert_to_czk",
+        "description": "Prepočíta sumu v eurách na české koruny podľa zadaného kurzu.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "amount_eur": {"type": "number", "description": "suma v EUR"},
+                "rate": {"type": "number", "description": "kurz CZK za 1 EUR"},
+            },
+            "required": ["amount_eur", "rate"],
+        },
     },
 ]
 
 messages = [{
     "role": "user",
-    "content": "Faktúra: vystavená 5. 7. 2026, splatná 19. 7. 2026, základ 510,87 €, DPH 117,50 €. "
-               "Sedí DPH a aká je splatnosť?",
+        "content": "Faktúra: vystavená 5. 7. 2026, splatná 19. 7. 2026, základ 510,87 €, DPH 117,50 €. "
+               "Sedí DPH, aká je splatnosť a koľko je celková suma v CZK pri kurze 25,2?",
 }]
 
 # Agentická slučka: kým model chce volať nástroje, voláme ich a vraciame výsledky

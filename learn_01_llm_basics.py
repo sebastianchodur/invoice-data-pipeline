@@ -24,7 +24,7 @@ response = client.messages.create(
     # temperature už API neprijíma (od verzie 2026-10-21). Namiesto nej sa
     # nastavuje effort: low = rýchle a lacné, high = model viac premýšľa.
     output_config={"effort": "low"},
-    system="Si asistent nákupného oddelenia výrobnej firmy. Odpovedáš stručne po slovensky.",
+    system="Si asistent nákupného oddelenia výrobnej firmy. Odpovedáš stručne po slovensky, odpovedaj v odrážkach a max. 50 slovami napísať najviac 50 slovami.",
     messages=[
         {"role": "user", "content": "Aké 3 údaje z faktúry sú najdôležitejšie pre účtovníctvo a prečo?"},
     ],
@@ -38,3 +38,4 @@ print("výstupné tokeny:", response.usage.output_tokens)
 
 # ÚLOHA: zmeň effort na "high" a spusti 2x. Porovnaj odpovede a počet výstupných tokenov.
 # ÚLOHA: zmeň system prompt tak, aby model odpovedal v odrážkach a max. 50 slovami.
+

@@ -30,6 +30,7 @@ Základ dane: 510,87 €   DPH 23 %: 117,50 €   Celkom k úhrade: 628,37 €
 INVOICE_SCHEMA = {
     "type": "object",
     "properties": {
+        "currency": {"type": "string"},
         "invoice_number": {"type": "string"},
         "supplier_name": {"type": "string"},
         "supplier_ico": {"type": "string"},

@@ -1,6 +1,6 @@
 # Invoice Data Pipeline
 
-Extracting structured data from PDF invoices with an LLM (Claude) and measuring the accuracy against known correct values.
+Extracting structured data from PDF invoices with an LLM (Claude), measuring the accuracy against known correct values, and loading the result together with sales data into PostgreSQL for reporting.
 
 The project works with 40 synthetic Slovak invoices from 8 fictional suppliers in two different layouts. For every invoice there is a ground truth record (supplier, dates, line items, VAT, totals), so the extraction accuracy is measured exactly instead of estimated.
 
@@ -32,11 +32,36 @@ PDF -> text (pymupdf) -> Claude returns JSON -> validation -> output/extracted/
 - Anything that fails validation is saved to `output/review.json` for a person to check instead of being passed on.
 - `evaluate.py` compares the output with the ground truth field by field.
 
+## Cleaning and loading into PostgreSQL
+
+The invoices show what the company buys. A second source, a CSV export of 258 sales orders, shows what it sells. The export is deliberately messy, and `transform_load.py` cleans it in pandas:
+
+| Problem in the export | Rows | Fix |
+|---|---|---|
+| Duplicate rows (export run twice) | 8 | removed |
+| Customer names in capitals with extra spaces | 12 | trimmed, title case |
+| Decimal comma in prices | 105 | converted to numbers |
+| Three different date formats | all | parsed to one date type |
+| Missing country | 4 | filled with "Neuvedené" (not stated) |
+| Missing quantity | 9 | row dropped |
+
+241 clean orders remain. Invoice line items get a purchase category (material, fasteners, tools...) from keywords in their description; all 108 lines were matched.
+
+Everything is loaded into four tables with primary and foreign keys (`sql/schema.sql`). Four views (`sql/views.sql`) feed the dashboard:
+
+- `v_monthly_purchases`: purchases per month (aggregation)
+- `v_supplier_ranking`: suppliers ranked by spend with their share of the total (JOIN, `RANK()`, `SUM() OVER ()`)
+- `v_category_spend`: spend by category and month (JOIN of line items and invoice headers)
+- `v_monthly_margin`: sales minus purchases per month with a running total (CTE, `FULL JOIN`, cumulative window sum)
+
+Monthly margin from the view, January to November 2026: sales 131,626 EUR, purchases 76,005 EUR, cumulative margin 55,620 EUR. The biggest supplier accounts for 36.6 % of spend.
+
 ## Stack
 
 - Python 3.13, [uv](https://docs.astral.sh/uv/) for dependencies
 - Anthropic API (Claude Haiku 5.5), structured output through tool use
 - Pydantic for the data model and validation, pymupdf for PDF text
+- pandas for cleaning, SQLAlchemy for loading
 - PostgreSQL 17 with pgvector in Docker
 - Faker and fpdf2 for the synthetic invoices
 
@@ -47,6 +72,10 @@ generate_invoices.py   synthetic PDF invoices + ground_truth.json
 schema.py              invoice model and business rules
 extract_invoices.py    PDF -> LLM -> validated JSON
 evaluate.py            accuracy against ground truth
+generate_orders.py     messy sales orders CSV (second data source)
+transform_load.py      pandas cleaning + load into PostgreSQL
+sql/schema.sql         tables, keys, indexes
+sql/views.sql          reporting views
 learning/              API experiments that preceded the pipeline
 scripts/test_setup.py  checks the API key and the database connection
 docker-compose.yml     PostgreSQL + pgvector
@@ -61,9 +90,12 @@ uv run generate_invoices.py --count 40
 uv run extract_invoices.py --limit 3   # quick test
 uv run extract_invoices.py
 uv run evaluate.py
+docker compose up -d
+uv run generate_orders.py
+uv run transform_load.py
 ```
 
-The generated invoices (`data/`) and results (`output/`) are not in the repository. The generator uses a fixed seed, so everyone gets the same 40 invoices.
+The generated data (`data/`) and results (`output/`) are not in the repository. Both generators use a fixed seed, so every run produces the same invoices and orders.
 
 ## Learning experiments
 

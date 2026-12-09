@@ -56,12 +56,21 @@ Everything is loaded into four tables with primary and foreign keys (`sql/schema
 
 Monthly margin from the view, January to November 2026: sales 131,626 EUR, purchases 76,005 EUR, cumulative margin 55,620 EUR. The biggest supplier accounts for 36.6 % of spend.
 
+## Dashboard
+
+![Dashboard](docs/dashboard.png)
+
+A Streamlit dashboard on top of the SQL views: sales, purchases and their difference, months with a negative margin, suppliers by spend, spend by category, and how many invoices needed human review. A period slider recalculates the whole page.
+
+The dashboard reads the views directly from PostgreSQL. Without a database it falls back to a CSV snapshot of the same views (`dashboard_data/`), which is what the public demo uses.
+
 ## Stack
 
 - Python 3.13, [uv](https://docs.astral.sh/uv/) for dependencies
 - Anthropic API (Claude Haiku 5.5), structured output through tool use
 - Pydantic for the data model and validation, pymupdf for PDF text
 - pandas for cleaning, SQLAlchemy for loading
+- Streamlit and Plotly for the dashboard
 - PostgreSQL 17 with pgvector in Docker
 - Faker and fpdf2 for the synthetic invoices
 
@@ -76,6 +85,8 @@ generate_orders.py     messy sales orders CSV (second data source)
 transform_load.py      pandas cleaning + load into PostgreSQL
 sql/schema.sql         tables, keys, indexes
 sql/views.sql          reporting views
+export_snapshot.py     views -> dashboard_data/*.csv
+dashboard.py           Streamlit dashboard
 learning/              API experiments that preceded the pipeline
 scripts/test_setup.py  checks the API key and the database connection
 docker-compose.yml     PostgreSQL + pgvector
@@ -93,6 +104,8 @@ uv run evaluate.py
 docker compose up -d
 uv run generate_orders.py
 uv run transform_load.py
+uv run export_snapshot.py
+uv run streamlit run dashboard.py      # http://localhost:8501
 ```
 
 The generated data (`data/`) and results (`output/`) are not in the repository. Both generators use a fixed seed, so every run produces the same invoices and orders.

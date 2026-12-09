@@ -58,6 +58,8 @@ Monthly margin from the view, January to November 2026: sales 131,626 EUR, purch
 
 ## Dashboard
 
+Live demo: https://invoice-pipeline-dashboard.streamlit.app
+
 ![Dashboard](docs/dashboard.png)
 
 A Streamlit dashboard on top of the SQL views: sales, purchases and their difference, months with a negative margin, suppliers by spend, spend by category, and how many invoices needed human review. A period slider recalculates the whole page.

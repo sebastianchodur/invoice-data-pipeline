@@ -4,20 +4,9 @@ Extracting structured data from PDF invoices with an LLM (Claude), measuring the
 
 The project works with 40 synthetic Slovak invoices from 8 fictional suppliers in two different layouts. For every invoice there is a ground truth record (supplier, dates, line items, VAT, totals), so the extraction accuracy is measured exactly instead of estimated.
 
-## Results
+Live demo: https://invoice-pipeline-dashboard.streamlit.app (free hosting: after a period without visitors the app sleeps, click "Yes, get this app back up!" and wait a moment)
 
-Run on 40 invoices with Claude Haiku 5.5:
-
-| Metric | Value |
-|---|---|
-| Field accuracy (9 fields per invoice) | 360 / 360 (100 %) |
-| Invoices with all line items correct | 40 / 40 |
-| Invoices sent to human review | 0 |
-| Total time | 90 s (2.2 s per invoice) |
-| Tokens | 76,609 input, 21,561 output |
-| API cost at list prices | about 0.02 USD |
-
-Layout B puts the buyer before the supplier and the totals above the line items, so in the extracted PDF text labels and values come out of order. The model assigned them correctly on all 18 invoices with that layout.
+![Dashboard](docs/dashboard.png)
 
 ## How it works
 
@@ -58,42 +47,24 @@ Monthly margin from the view, January to November 2026: sales 131,626 EUR, purch
 
 ## Dashboard
 
-Live demo: https://invoice-pipeline-dashboard.streamlit.app (free hosting: after a period without visitors the app sleeps, click "Yes, get this app back up!" and wait a moment)
-
-![Dashboard](docs/dashboard.png)
-
 A Streamlit dashboard on top of the SQL views: sales, purchases and their difference, months with a negative margin, suppliers by spend, spend by category, and how many invoices needed human review. A period slider recalculates the whole page.
 
 The dashboard reads the views directly from PostgreSQL. Without a database it falls back to a CSV snapshot of the same views (`dashboard_data/`), which is what the public demo uses.
 
-## Stack
+## Results
 
-- Python 3.13, [uv](https://docs.astral.sh/uv/) for dependencies
-- Anthropic API (Claude Haiku 5.5), structured output through tool use
-- Pydantic for the data model and validation, pymupdf for PDF text
-- pandas for cleaning, SQLAlchemy for loading
-- Streamlit and Plotly for the dashboard
-- PostgreSQL 17 with pgvector in Docker
-- Faker and fpdf2 for the synthetic invoices
+Run on 40 invoices with Claude Haiku 5.5:
 
-## Project structure
+| Metric | Value |
+|---|---|
+| Field accuracy (9 fields per invoice) | 360 / 360 (100 %) |
+| Invoices with all line items correct | 40 / 40 |
+| Invoices sent to human review | 0 |
+| Total time | 90 s (2.2 s per invoice) |
+| Tokens | 76,609 input, 21,561 output |
+| API cost at list prices | about 0.02 USD |
 
-```
-generate_invoices.py   synthetic PDF invoices + ground_truth.json
-schema.py              invoice model and business rules
-extract_invoices.py    PDF -> LLM -> validated JSON
-evaluate.py            accuracy against ground truth
-generate_orders.py     messy sales orders CSV (second data source)
-transform_load.py      pandas cleaning + load into PostgreSQL
-sql/schema.sql         tables, keys, indexes
-sql/views.sql          reporting views
-export_snapshot.py     views -> dashboard_data/*.csv
-dashboard.py           Streamlit dashboard
-tests/                 16 tests: validation, review split, cleaning
-learning/              API experiments that preceded the pipeline
-scripts/test_setup.py  checks the API key and the database connection
-docker-compose.yml     PostgreSQL + pgvector
-```
+Layout B puts the buyer before the supplier and the totals above the line items, so in the extracted PDF text labels and values come out of order. The model assigned them correctly on all 18 invoices with that layout.
 
 ## Running it
 
@@ -114,6 +85,25 @@ uv run streamlit run dashboard.py      # http://localhost:8501
 
 The generated data (`data/`) and results (`output/`) are not in the repository. Both generators use a fixed seed, so every run produces the same invoices and orders.
 
+## Project structure
+
+```
+generate_invoices.py   synthetic PDF invoices + ground_truth.json
+schema.py              invoice model and business rules
+extract_invoices.py    PDF -> LLM -> validated JSON
+evaluate.py            accuracy against ground truth
+generate_orders.py     messy sales orders CSV (second data source)
+transform_load.py      pandas cleaning + load into PostgreSQL
+sql/schema.sql         tables, keys, indexes
+sql/views.sql          reporting views
+export_snapshot.py     views -> dashboard_data/*.csv
+dashboard.py           Streamlit dashboard
+tests/                 16 tests: validation, review split, cleaning
+learning/              API experiments that preceded the pipeline
+scripts/test_setup.py  checks the API key and the database connection
+docker-compose.yml     PostgreSQL + pgvector
+```
+
 ## Learning experiments
 
 The `learning/` folder contains three small scripts written before the pipeline:
@@ -121,3 +111,16 @@ The `learning/` folder contains three small scripts written before the pipeline:
 1. `learn_01_llm_basics.py`: a basic API call with a system prompt and effort setting, and token usage. A stricter answer format in the system prompt cut the output from 460 to 159 tokens.
 2. `learn_02_structured_output.py`: extracting an invoice into JSON with a fixed schema, plus a check that the line items add up to the tax base.
 3. `learn_03_tool_use.py`: an agent loop where the model calls Python functions on its own (VAT check, days until due date, conversion to CZK).
+
+## Stack
+
+Python 3.13, uv, Anthropic API (Claude Haiku 5.5, structured output through tool use), Pydantic, pymupdf, pandas, SQLAlchemy, PostgreSQL 17 in Docker, Streamlit, Plotly, Faker and fpdf2 (synthetic invoices), pytest.
+
+## Related projects
+
+Part of a series of automation projects for a manufacturing company, all with fictional data or test websites:
+
+- [policy-rag-assistant](https://github.com/sebastianchodur/policy-rag-assistant): answers questions about internal policies with citations (RAG)
+- [price-monitor-agent](https://github.com/sebastianchodur/price-monitor-agent): a browser agent that checks prices in online shops every day
+- [lead-research-agents](https://github.com/sebastianchodur/lead-research-agents): three agents that read company websites and pick suitable customers
+- [offer-generator](https://github.com/sebastianchodur/offer-generator): turns a customer's request into a priced offer that a salesperson approves

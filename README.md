@@ -24,12 +24,12 @@ Layout B puts the buyer before the supplier and the totals above the line items,
 ```
 PDF -> text (pymupdf) -> Claude returns JSON -> validation -> output/extracted/
                                                      |
-                                                     +-> problems -> output/review.json
+                                                     +-> problems -> output/review/ + review.json
 ```
 
 - `schema.py` defines the invoice as a Pydantic model. The JSON schema the LLM fills in is generated from this model, so field types and formats are defined in one place.
 - Business rules check that every invoice adds up: quantity times unit price equals the line total, line totals add up to the tax base, VAT is 23 % of the base, base plus VAT equals the total, and the due date is not before the issue date.
-- Anything that fails validation is saved to `output/review.json` for a person to check instead of being passed on.
+- An invoice that fails validation goes to `output/review/`, with the reasons in `output/review.json`, for a person to check. Only `output/extracted/` is loaded into the database.
 - `evaluate.py` compares the output with the ground truth field by field.
 
 ## Cleaning and loading into PostgreSQL
@@ -58,7 +58,7 @@ Monthly margin from the view, January to November 2026: sales 131,626 EUR, purch
 
 ## Dashboard
 
-Live demo: https://invoice-pipeline-dashboard.streamlit.app
+Live demo: https://invoice-pipeline-dashboard.streamlit.app (free hosting: after a period without visitors the app sleeps, click "Yes, get this app back up!" and wait a moment)
 
 ![Dashboard](docs/dashboard.png)
 
@@ -89,6 +89,7 @@ sql/schema.sql         tables, keys, indexes
 sql/views.sql          reporting views
 export_snapshot.py     views -> dashboard_data/*.csv
 dashboard.py           Streamlit dashboard
+tests/                 16 tests: validation, review split, cleaning
 learning/              API experiments that preceded the pipeline
 scripts/test_setup.py  checks the API key and the database connection
 docker-compose.yml     PostgreSQL + pgvector
@@ -99,6 +100,7 @@ docker-compose.yml     PostgreSQL + pgvector
 ```bash
 uv sync
 cp .env.example .env          # fill in your Anthropic API key and DB credentials
+uv run pytest                 # no API key or database needed
 uv run generate_invoices.py --count 40
 uv run extract_invoices.py --limit 3   # quick test
 uv run extract_invoices.py

@@ -1,7 +1,7 @@
 """
 Extraction accuracy.
 
-Compares the LLM output (output/extracted/) with the correct values
+Compares the LLM output (output/extracted/ and output/review/) with the correct values
 (data/ground_truth.json) field by field and checks every line item total.
 
 Run:  uv run evaluate.py
@@ -31,7 +31,8 @@ def same(a, b) -> bool:
 
 def main():
     truth = {t["file"]: t for t in json.loads(Path("data/ground_truth.json").read_text(encoding="utf-8"))}
-    files = sorted(Path("output/extracted").glob("*.json"))
+    # invoices sent to review count too, otherwise the mistakes would disappear from the score
+    files = sorted([*Path("output/extracted").glob("*.json"), *Path("output/review").glob("*.json")])
 
     correct = total = 0
     lines_ok = 0

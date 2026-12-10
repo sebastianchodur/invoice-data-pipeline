@@ -6,8 +6,9 @@ For every invoice:
   2. Claude returns it as JSON through tool use, using a schema generated
      from the Pydantic model in schema.py
   3. Pydantic and business rules validate the result
-  4. valid invoices go to output/extracted/, problems to output/review.json
-     for a human to check
+  4. valid invoices go to output/extracted/, invoices with a problem to
+     output/review/ for a human to check (list of reasons: output/review.json).
+     Only output/extracted/ is loaded into the database.
 
 Prints processing time and token usage at the end.
 
@@ -31,7 +32,6 @@ from schema import Invoice, check_business_rules
 
 load_dotenv()
 MODEL = os.getenv("LLM_MODEL", "claude-haiku-5-5")
-client = anthropic.Anthropic()
 
 SYSTEM = (
     "Si systém na spracovanie dodávateľských faktúr. Z textu faktúry vyťahuješ údaje "
@@ -69,7 +69,7 @@ def pdf_to_text(path: Path) -> str:
         return "\n".join(page.get_text() for page in doc)
 
 
-def extract(text: str) -> tuple[dict, dict]:
+def extract(text: str, client: anthropic.Anthropic) -> tuple[dict, dict]:
     response = client.messages.create(
         model=MODEL,
         max_tokens=4000,
@@ -84,6 +84,25 @@ def extract(text: str) -> tuple[dict, dict]:
     return data, usage
 
 
+def check(raw: dict) -> tuple[dict, list[str]]:
+    """Validates the model's output. Returns the data to save and a list of problems (empty = valid)."""
+    try:
+        inv = Invoice.model_validate(raw)
+    except ValidationError as e:
+        return dict(raw), [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()]
+    return inv.model_dump(mode="json"), check_business_rules(inv)
+
+
+def save(payload: dict, problems: list[str], name: str, out: Path) -> Path:
+    """Valid invoice -> extracted/, invoice with a problem -> review/. Never in both, also after a repeated run."""
+    target, other = ("review", "extracted") if problems else ("extracted", "review")
+    (out / target).mkdir(parents=True, exist_ok=True)
+    (out / other / name).unlink(missing_ok=True)
+    path = out / target / name
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", default="data/invoices")
@@ -92,30 +111,22 @@ def main():
     args = parser.parse_args()
 
     pdfs = sorted(Path(args.input).glob("*.pdf"))[: args.limit]
-    out_dir = Path(args.output) / "extracted"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out = Path(args.output)
+    out.mkdir(parents=True, exist_ok=True)
 
+    client = anthropic.Anthropic()
     review, tokens_in, tokens_out = [], 0, 0
     started = time.perf_counter()
 
     for i, pdf in enumerate(pdfs, 1):
         t0 = time.perf_counter()
-        raw, usage = extract(pdf_to_text(pdf))
+        raw, usage = extract(pdf_to_text(pdf), client)
         tokens_in += usage["input"]
         tokens_out += usage["output"]
 
-        try:
-            inv = Invoice.model_validate(raw)
-            problems = check_business_rules(inv)
-            payload = inv.model_dump(mode="json")
-        except ValidationError as e:
-            problems = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()]
-            payload = raw  # uložíme aj tak, človek to skontroluje
-
+        payload, problems = check(raw)
         payload["source_file"] = pdf.name
-        (out_dir / f"{pdf.stem}.json").write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        save(payload, problems, f"{pdf.stem}.json", out)
 
         status = "OK" if not problems else "NA KONTROLU"
         if problems:
@@ -123,7 +134,7 @@ def main():
         print(f"[{i}/{len(pdfs)}] {pdf.name}: {status} ({time.perf_counter() - t0:.1f} s)")
 
     total_s = time.perf_counter() - started
-    (Path(args.output) / "review.json").write_text(
+    (out / "review.json").write_text(
         json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 

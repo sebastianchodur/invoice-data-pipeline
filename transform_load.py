@@ -2,7 +2,8 @@
 Cleaning and joining the data in pandas, then loading it into PostgreSQL.
 
 Inputs:
-  output/extracted/*.json   invoices extracted by the LLM (purchases)
+  output/extracted/*.json   valid invoices extracted by the LLM (purchases);
+                            invoices in output/review/ are not loaded
   data/sales_orders.csv     sales orders (messy export)
 
 Output: tables suppliers, invoices, invoice_lines, sales_orders and the
